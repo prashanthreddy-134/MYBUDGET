@@ -1,0 +1,29 @@
+{
+  "name": "mybudget",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @mybudget/web",
+    "dev:api": "npm run dev -w @mybudget/api",
+    "dev:mobile": "npm run start -w @mybudget/mobile",
+    "build:web": "npm run build -w @mybudget/web",
+    "build:api": "npm run build -w @mybudget/api",
+    "test:shared": "npm run test -w @mybudget/shared",
+    "test:api": "npm run test -w @mybudget/api",
+    "test": "npm run test:shared && npm run test:api",
+    "lint": "npm run lint -w @mybudget/web && npm run lint -w @mybudget/api",
+    "typecheck": "npm run typecheck -w @mybudget/web && npm run typecheck -w @mybudget/api"
+  },
+  "engines": {
+    "node": ">=22.12.0 <27",
+    "npm": ">=10"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "esbuild@0.28.2": true
+  }
+}

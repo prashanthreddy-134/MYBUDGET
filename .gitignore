@@ -1,0 +1,40 @@
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# Expo
+.expo/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+
+# Backup files
+*.bak
+*.backup
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+*.tsbuildinfo

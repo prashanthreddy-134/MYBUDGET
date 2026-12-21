@@ -1,0 +1,585 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------- ENUMS ----------------
+
+enum AccountType {
+  CASH
+  BANK
+  WALLET
+  CREDIT_CARD
+  OTHER
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+  REFUND
+}
+
+enum CategoryKind {
+  INCOME
+  EXPENSE
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+  CUSTOM
+}
+
+enum SavingsGoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  COMPLETED
+  PLANNED
+  RETURNED
+  CANCELLED
+}
+
+enum BillStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum BillingCycle {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+  CUSTOM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  COMPLETED
+  DISMISSED
+}
+
+enum ReceiptStatus {
+  UPLOADED
+  PROCESSING
+  REVIEW_REQUIRED
+  CONFIRMED
+  FAILED
+}
+
+enum SyncOperationType {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+enum SyncOperationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum AttachmentKind {
+  RECEIPT
+  INVOICE
+  WARRANTY
+  DOCUMENT
+  OTHER
+}
+
+enum WishlistPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// ---------------- USER AND AUTH ----------------
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  sessions             Session[]
+  accounts             Account[]
+  transactions         Transaction[]
+  categories           Category[]
+  budgets              Budget[]
+  savingsGoals         SavingsGoal[]
+  savingsContributions SavingsContribution[]
+  purchases            Purchase[]
+  receipts             Receipt[]
+  bills                Bill[]
+  subscriptions        Subscription[]
+  reminders            Reminder[]
+  wishlistItems        Wishlist[]
+  attachments          Attachment[]
+  syncOperations       SyncOperation[]
+  auditLogs            AuditLog[]
+  appSettings          AppSettings?
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  lastUsedAt DateTime? @db.Timestamptz(3)
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([revokedAt])
+}
+
+// ---------------- ACCOUNTS ----------------
+
+model Account {
+  id                  String      @id @default(uuid()) @db.Uuid
+  userId              String      @db.Uuid
+  name                String      @db.VarChar(120)
+  type                AccountType @default(OTHER)
+  currency            String      @default("INR") @db.VarChar(3)
+  openingBalanceMinor BigInt      @default(0)
+  isActive            Boolean     @default(true)
+  notes               String?
+  createdAt           DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @db.Timestamptz(3)
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions         Transaction[]         @relation("AccountTransactions")
+  incomingTransfers    Transaction[]         @relation("TransferDestination")
+  savingsContributions SavingsContribution[]
+  subscriptions        Subscription[]        @relation("SubscriptionPaymentAccount")
+  attachments          Attachment[]          @relation("AccountAttachments")
+
+  @@index([userId, isActive])
+}
+
+// ---------------- CATEGORIES ----------------
+
+model Category {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String       @db.Uuid
+  name       String       @db.VarChar(100)
+  kind       CategoryKind
+  color      String?
+  icon       String?
+  isArchived Boolean      @default(false)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions  Transaction[]
+  budgets       Budget[]
+  purchases     Purchase[]     @relation("PurchaseCategory")
+  subscriptions Subscription[]
+
+  @@unique([userId, name, kind])
+  @@index([userId, kind])
+}
+
+// ---------------- TRANSACTIONS ----------------
+
+model Transaction {
+  id                   String  @id @default(uuid()) @db.Uuid
+  userId               String  @db.Uuid
+  accountId            String  @db.Uuid
+  destinationAccountId String? @db.Uuid
+  categoryId           String? @db.Uuid
+  refundOfId           String? @db.Uuid
+
+  type           TransactionType
+  amountMinor    BigInt
+  currency       String          @default("INR") @db.VarChar(3)
+  description    String?
+  merchant       String?
+  paymentMethod  String?
+  occurredAt     DateTime        @db.Timestamptz(3)
+  idempotencyKey String
+  tags           String[]        @default([])
+  deletedAt      DateTime?       @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  user               User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  account            Account   @relation("AccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
+  destinationAccount Account?  @relation("TransferDestination", fields: [destinationAccountId], references: [id], onDelete: Restrict)
+  category           Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  refundOf Transaction?  @relation("TransactionRefunds", fields: [refundOfId], references: [id], onDelete: SetNull)
+  refunds  Transaction[] @relation("TransactionRefunds")
+
+  purchase    Purchase?    @relation("PurchaseExpense")
+  receipt     Receipt?     @relation("ReceiptTransaction")
+  billPayment Bill?        @relation("BillPayment")
+  attachments Attachment[] @relation("TransactionAttachments")
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, occurredAt])
+  @@index([userId, type, occurredAt])
+  @@index([accountId, occurredAt])
+  @@index([categoryId, occurredAt])
+  @@index([deletedAt])
+  @@index([refundOfId])
+}
+
+// ---------------- BUDGETS ----------------
+
+model Budget {
+  id                    String       @id @default(uuid()) @db.Uuid
+  userId                String       @db.Uuid
+  categoryId            String?      @db.Uuid
+  name                  String       @db.VarChar(120)
+  period                BudgetPeriod
+  amountLimitMinor      BigInt
+  currency              String       @default("INR") @db.VarChar(3)
+  periodStart           DateTime     @db.Timestamptz(3)
+  periodEnd             DateTime     @db.Timestamptz(3)
+  alertThresholdPercent Int          @default(80)
+  isActive              Boolean      @default(true)
+  createdAt             DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime     @updatedAt @db.Timestamptz(3)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, periodStart, periodEnd])
+  @@index([userId, categoryId])
+}
+
+// ---------------- SAVINGS ----------------
+
+model SavingsGoal {
+  id                String            @id @default(uuid()) @db.Uuid
+  userId            String            @db.Uuid
+  name              String            @db.VarChar(150)
+  description       String?
+  targetAmountMinor BigInt
+  currency          String            @default("INR") @db.VarChar(3)
+  targetDate        DateTime?         @db.Timestamptz(3)
+  status            SavingsGoalStatus @default(ACTIVE)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  contributions SavingsContribution[]
+
+  @@index([userId, status])
+}
+
+model SavingsContribution {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  goalId        String   @db.Uuid
+  accountId     String?  @db.Uuid
+  amountMinor   BigInt
+  currency      String   @default("INR") @db.VarChar(3)
+  contributedAt DateTime @db.Timestamptz(3)
+  note          String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  goal    SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Restrict)
+  account Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, contributedAt])
+  @@index([goalId, contributedAt])
+}
+
+// ---------------- PURCHASES ----------------
+
+model Purchase {
+  id                     String         @id @default(uuid()) @db.Uuid
+  userId                 String         @db.Uuid
+  categoryId             String?        @db.Uuid
+  transactionId          String?        @unique @db.Uuid
+  itemName               String         @db.VarChar(200)
+  brand                  String?
+  amountMinor            BigInt
+  currency               String         @default("INR") @db.VarChar(3)
+  purchaseDate           DateTime       @db.Timestamptz(3)
+  storeName              String?
+  websiteUrl             String?
+  paymentMethod          String?
+  quantity               Int            @default(1)
+  warrantyDurationMonths Int?
+  warrantyExpiresAt      DateTime?      @db.Timestamptz(3)
+  returnDeadline         DateTime?      @db.Timestamptz(3)
+  status                 PurchaseStatus @default(COMPLETED)
+  notes                  String?
+  createdAt              DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @db.Timestamptz(3)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category     Category?    @relation("PurchaseCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  transaction  Transaction? @relation("PurchaseExpense", fields: [transactionId], references: [id], onDelete: SetNull)
+  receipts     Receipt[]
+  attachments  Attachment[] @relation("PurchaseAttachments")
+  wishlistItem Wishlist?    @relation("WishlistConversion")
+
+  @@index([userId, purchaseDate])
+  @@index([userId, status])
+  @@index([warrantyExpiresAt])
+  @@index([returnDeadline])
+}
+
+// ---------------- RECEIPTS ----------------
+
+model Receipt {
+  id               String        @id @default(uuid()) @db.Uuid
+  userId           String        @db.Uuid
+  purchaseId       String?       @db.Uuid
+  transactionId    String?       @unique @db.Uuid
+  merchantName     String?
+  receiptDate      DateTime?     @db.Timestamptz(3)
+  totalAmountMinor BigInt?
+  taxAmountMinor   BigInt?
+  currency         String        @default("INR") @db.VarChar(3)
+  ocrRawText       String?
+  ocrData          Json?
+  ocrConfidence    Decimal?      @db.Decimal(5, 4)
+  status           ReceiptStatus @default(UPLOADED)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purchase    Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  transaction Transaction? @relation("ReceiptTransaction", fields: [transactionId], references: [id], onDelete: SetNull)
+  attachments Attachment[] @relation("ReceiptAttachments")
+
+  @@index([userId, receiptDate])
+  @@index([userId, status])
+}
+
+// ---------------- BILLS ----------------
+
+model Bill {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @db.Uuid
+  subscriptionId    String?    @db.Uuid
+  paidTransactionId String?    @unique @db.Uuid
+  name              String     @db.VarChar(150)
+  amountMinor       BigInt
+  currency          String     @default("INR") @db.VarChar(3)
+  dueDate           DateTime   @db.Timestamptz(3)
+  paidAt            DateTime?  @db.Timestamptz(3)
+  status            BillStatus @default(PENDING)
+  recurrenceRule    String?
+  notes             String?
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  subscription    Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  paidTransaction Transaction?  @relation("BillPayment", fields: [paidTransactionId], references: [id], onDelete: SetNull)
+  reminders       Reminder[]
+  attachments     Attachment[]  @relation("BillAttachments")
+
+  @@index([userId, dueDate, status])
+  @@index([subscriptionId])
+}
+
+// ---------------- SUBSCRIPTIONS ----------------
+
+model Subscription {
+  id               String             @id @default(uuid()) @db.Uuid
+  userId           String             @db.Uuid
+  categoryId       String?            @db.Uuid
+  paymentAccountId String?            @db.Uuid
+  name             String             @db.VarChar(150)
+  provider         String?
+  amountMinor      BigInt
+  currency         String             @default("INR") @db.VarChar(3)
+  billingCycle     BillingCycle
+  customCycleDays  Int?
+  startDate        DateTime           @db.Timestamptz(3)
+  nextBillingAt    DateTime?          @db.Timestamptz(3)
+  endDate          DateTime?          @db.Timestamptz(3)
+  status           SubscriptionStatus @default(ACTIVE)
+  websiteUrl       String?
+  notes            String?
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
+
+  user           User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  category       Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  paymentAccount Account?   @relation("SubscriptionPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  bills          Bill[]
+  reminders      Reminder[]
+
+  @@index([userId, status])
+  @@index([userId, nextBillingAt])
+}
+
+// ---------------- REMINDERS ----------------
+
+model Reminder {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @db.Uuid
+  billId         String?        @db.Uuid
+  subscriptionId String?        @db.Uuid
+  title          String         @db.VarChar(200)
+  description    String?
+  remindAt       DateTime       @db.Timestamptz(3)
+  status         ReminderStatus @default(PENDING)
+  recurrenceRule String?
+  completedAt    DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  bill         Bill?         @relation(fields: [billId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, remindAt, status])
+  @@index([billId])
+  @@index([subscriptionId])
+}
+
+// ---------------- WISHLIST ----------------
+
+model Wishlist {
+  id                  String           @id @default(uuid()) @db.Uuid
+  userId              String           @db.Uuid
+  itemName            String           @db.VarChar(200)
+  brand               String?
+  estimatedPriceMinor BigInt?
+  currency            String           @default("INR") @db.VarChar(3)
+  priority            WishlistPriority @default(MEDIUM)
+  targetDate          DateTime?        @db.Timestamptz(3)
+  websiteUrl          String?
+  notes               String?
+  convertedPurchaseId String?          @unique @db.Uuid
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(3)
+
+  user              User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  convertedPurchase Purchase?    @relation("WishlistConversion", fields: [convertedPurchaseId], references: [id], onDelete: SetNull)
+  attachments       Attachment[] @relation("WishlistAttachments")
+
+  @@index([userId, priority])
+}
+
+// ---------------- ATTACHMENTS ----------------
+
+model Attachment {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @db.Uuid
+  accountId        String?        @db.Uuid
+  transactionId    String?        @db.Uuid
+  purchaseId       String?        @db.Uuid
+  receiptId        String?        @db.Uuid
+  billId           String?        @db.Uuid
+  wishlistId       String?        @db.Uuid
+  kind             AttachmentKind @default(OTHER)
+  originalFileName String         @db.VarChar(255)
+  storageKey       String         @unique
+  mimeType         String         @db.VarChar(150)
+  sizeBytes        BigInt
+  sha256           String?
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  account     Account?     @relation("AccountAttachments", fields: [accountId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation("TransactionAttachments", fields: [transactionId], references: [id], onDelete: Cascade)
+  purchase    Purchase?    @relation("PurchaseAttachments", fields: [purchaseId], references: [id], onDelete: Cascade)
+  receipt     Receipt?     @relation("ReceiptAttachments", fields: [receiptId], references: [id], onDelete: Cascade)
+  bill        Bill?        @relation("BillAttachments", fields: [billId], references: [id], onDelete: Cascade)
+  wishlist    Wishlist?    @relation("WishlistAttachments", fields: [wishlistId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([transactionId])
+  @@index([purchaseId])
+  @@index([receiptId])
+  @@index([billId])
+  @@index([wishlistId])
+}
+
+// ---------------- OFFLINE SYNCHRONIZATION ----------------
+
+model SyncOperation {
+  id                String              @id @default(uuid()) @db.Uuid
+  userId            String              @db.Uuid
+  clientOperationId String
+  entityType        String              @db.VarChar(100)
+  entityId          String?             @db.Uuid
+  operationType     SyncOperationType
+  payload           Json?
+  status            SyncOperationStatus @default(PENDING)
+  errorMessage      String?
+  retryCount        Int                 @default(0)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  processedAt       DateTime?           @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, clientOperationId])
+  @@index([userId, status, createdAt])
+  @@index([entityType, entityId])
+}
+
+// ---------------- AUDIT LOGS ----------------
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(100)
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@index([action, createdAt])
+}
+
+// ---------------- APPLICATION SETTINGS ----------------
+
+model AppSettings {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @db.Uuid
+  defaultCurrency String   @default("INR") @db.VarChar(3)
+  timezone        String   @default("Asia/Kolkata")
+  theme           String   @default("dark")
+  preferences     Json?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
