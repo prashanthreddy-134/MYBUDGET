@@ -1,0 +1,18 @@
+{
+  "name": "mybudget-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-23",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "4be7e94f95e84d43b6ef15e43277d6cd"
+    }
+  ],
+  "vars": {
+    "NODE_ENV": "production",
+    "CORS_ORIGIN": "https://mybudget-4uk.pages.dev"
+  }
+}

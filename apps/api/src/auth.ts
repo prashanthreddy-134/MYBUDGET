@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from './lib/prisma.js';
+import { getRuntimeEnv } from './lib/runtime-context.js';
 import { hashPassword, verifyPassword } from './security/password.js';
 
 export const authRouter = Router();
@@ -61,7 +62,7 @@ function tokenHash(token: string): string {
 }
 
 function secureCookie(): boolean {
-  return process.env.NODE_ENV === 'production';
+  return getRuntimeEnv('NODE_ENV') === 'production';
 }
 
 function setSessionCookie(res: Response, token: string) {
@@ -170,7 +171,7 @@ authRouter.post('/setup', setupLimiter, async (req, res, next) => {
       });
     }
 
-    const expectedSecret = process.env.OWNER_SETUP_SECRET;
+    const expectedSecret = getRuntimeEnv('OWNER_SETUP_SECRET');
 
     if (
       !expectedSecret ||

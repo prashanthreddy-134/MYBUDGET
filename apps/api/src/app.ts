@@ -13,6 +13,7 @@ import { authRouter } from './auth.js';
 import { billsRouter } from './bills.js';
 import { financeRouter } from './finance.js';
 import { prisma } from './lib/prisma.js';
+import { getRuntimeEnv } from './lib/runtime-context.js';
 import { settingsRouter } from './settings.js';
 import { transactionsRouter } from './transactions.js';
 
@@ -26,17 +27,17 @@ app.disable('x-powered-by');
 
 app.use(helmet());
 
-const allowedOrigins = (
-  process.env.CORS_ORIGIN ?? 'http://localhost:5173'
-)
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-// CORS MUST RUN BEFORE ALL API ROUTES
+// CORS MUST RUN BEFORE ALL API ROUTES.
+// Resolve the allowlist per request so Worker bindings are not copied into
+// mutable process-wide state.
 app.use(
   cors({
     origin(origin, callback) {
+      const allowedOrigins = (getRuntimeEnv('CORS_ORIGIN') ?? 'http://localhost:5173')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+
       if (!origin || allowedOrigins.includes(origin)) {
         callback(null, true);
         return;

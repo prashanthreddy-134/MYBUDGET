@@ -38,3 +38,5 @@ coverage/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+# Cloudflare local state
+.wrangler/

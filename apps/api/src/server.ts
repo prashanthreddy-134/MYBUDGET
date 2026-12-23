@@ -1,7 +1,7 @@
 
 import 'dotenv/config';
 import { app } from './app.js';
-import { prisma } from './lib/prisma.js';
+import { disconnectLocalPrisma } from './lib/prisma.js';
 
 const port = Number(process.env.API_PORT ?? 4000);
 
@@ -18,7 +18,7 @@ async function shutdown(signal: string) {
 
   server.close(async () => {
     try {
-      await prisma.$disconnect();
+      await disconnectLocalPrisma();
       process.exit(0);
     } catch (error) {
       console.error('Shutdown failed:', error);

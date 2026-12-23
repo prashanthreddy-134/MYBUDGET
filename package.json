@@ -16,7 +16,10 @@
     "test:api": "npm run test -w @mybudget/api",
     "test": "npm run test:shared && npm run test:api",
     "lint": "npm run lint -w @mybudget/web && npm run lint -w @mybudget/api",
-    "typecheck": "npm run typecheck -w @mybudget/web && npm run typecheck -w @mybudget/api"
+    "typecheck": "npm run typecheck -w @mybudget/web && npm run typecheck -w @mybudget/api",
+    "dev:worker": "npm run dev:worker -w @mybudget/api",
+    "deploy:api": "npm run deploy -w @mybudget/api",
+    "build:worker": "npm run build:worker -w @mybudget/api"
   },
   "engines": {
     "node": ">=22.12.0 <27",
@@ -24,6 +27,8 @@
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true
   }
 }
