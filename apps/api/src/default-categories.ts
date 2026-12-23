@@ -1,9 +1,11 @@
-﻿import { CategoryKind } from '@prisma/client';
+﻿
+import { CategoryKind } from '@prisma/client';
 import { prisma } from './lib/prisma.js';
 
 const DEFAULT_CATEGORIES = [
   { name: 'Food & Dining', kind: CategoryKind.EXPENSE },
   { name: 'Groceries', kind: CategoryKind.EXPENSE },
+  { name: 'Electronics', kind: CategoryKind.EXPENSE },
   { name: 'Transportation', kind: CategoryKind.EXPENSE },
   { name: 'Shopping', kind: CategoryKind.EXPENSE },
   { name: 'Rent & Housing', kind: CategoryKind.EXPENSE },
@@ -14,7 +16,7 @@ const DEFAULT_CATEGORIES = [
   { name: 'Travel', kind: CategoryKind.EXPENSE },
   { name: 'Personal Care', kind: CategoryKind.EXPENSE },
   { name: 'Other Expenses', kind: CategoryKind.EXPENSE },
-
+   
   { name: 'Salary', kind: CategoryKind.INCOME },
   { name: 'Freelance', kind: CategoryKind.INCOME },
   { name: 'Business', kind: CategoryKind.INCOME },
@@ -33,3 +35,4 @@ export async function ensureDefaultCategories(userId: string) {
     skipDuplicates: true,
   });
 }
+
