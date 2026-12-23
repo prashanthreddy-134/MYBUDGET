@@ -122,7 +122,16 @@ app.use(
     res: Response,
     _next: NextFunction,
   ) => {
-    console.error('Unhandled API error:', error);
+    if (error instanceof Error) {
+  console.error('Unhandled API error:', {
+    name: error.name,
+    message: error.message,
+    stack: error.stack,
+    cause: error.cause,
+  });
+} else {
+  console.error('Unhandled non-Error exception:', error);
+}
 
     return res.status(500).json({
       error: {

@@ -1,30 +1,71 @@
-import { Router, type Request, type Response, type NextFunction } from 'express';
-import { rateLimit } from 'express-rate-limit';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+import {
+  Router,
+  type Request,
+  type Response,
+  type NextFunction,
+} from 'express';
+
+import {
+  rateLimit,
+  ipKeyGenerator,
+} from 'express-rate-limit';
+
+import {
+  createHash,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
+
 import { z } from 'zod';
+
 import { prisma } from './lib/prisma.js';
 import { getRuntimeEnv } from './lib/runtime-context.js';
-import { hashPassword, verifyPassword } from './security/password.js';
+import {
+  hashPassword,
+  verifyPassword,
+} from './security/password.js';
 
 export const authRouter = Router();
 
 const COOKIE_NAME = 'mybudget_session';
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Cloudflare-aware client IP extraction.
+ */
+function getClientIpKey(req: Request): string {
+  const cloudflareIp = req.get('cf-connecting-ip')?.trim();
+  const clientIp = cloudflareIp || req.ip || 'unknown';
+
+  return ipKeyGenerator(clientIp);
+}
+
+/**
+ * Initial owner setup rate limiter.
+ */
 const setupLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 3,
-  standardHeaders: 'draft-8',
+  standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: getClientIpKey,
 });
 
+/**
+ * Login rate limiter.
+ */
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
-  standardHeaders: 'draft-8',
+  standardHeaders: 'draft-7',
   legacyHeaders: false,
+  keyGenerator: getClientIpKey,
 });
 
+/**
+ * Validation schemas.
+ */
 const credentialsSchema = z.object({
   email: z.string().trim().email().max(255),
   password: z.string().min(12).max(128),
@@ -34,13 +75,22 @@ const setupSchema = credentialsSchema.extend({
   setupSecret: z.string().min(32).max(256),
 });
 
+/**
+ * Read a cookie from the request.
+ */
 function getCookie(req: Request, name: string): string | null {
   const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) return null;
+
+  if (!cookieHeader) {
+    return null;
+  }
 
   for (const item of cookieHeader.split(';')) {
     const separator = item.indexOf('=');
-    if (separator < 0) continue;
+
+    if (separator < 0) {
+      continue;
+    }
 
     const key = item.slice(0, separator).trim();
     const value = item.slice(separator + 1).trim();
@@ -57,15 +107,24 @@ function getCookie(req: Request, name: string): string | null {
   return null;
 }
 
+/**
+ * Hash session tokens before storing them.
+ */
 function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * Secure cookies in production.
+ */
 function secureCookie(): boolean {
   return getRuntimeEnv('NODE_ENV') === 'production';
 }
 
-function setSessionCookie(res: Response, token: string) {
+/**
+ * Set authentication session cookie.
+ */
+function setSessionCookie(res: Response, token: string): void {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     secure: secureCookie(),
@@ -75,7 +134,10 @@ function setSessionCookie(res: Response, token: string) {
   });
 }
 
-function clearSessionCookie(res: Response) {
+/**
+ * Clear authentication session cookie.
+ */
+function clearSessionCookie(res: Response): void {
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
     secure: secureCookie(),
@@ -84,16 +146,32 @@ function clearSessionCookie(res: Response) {
   });
 }
 
+/**
+ * Constant-time setup secret comparison.
+ */
 function secretMatches(provided: string, expected: string): boolean {
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
 
-  return a.length === b.length && timingSafeEqual(a, b);
+  if (providedBuffer.length !== expectedBuffer.length) {
+    return false;
+  }
+
+  return timingSafeEqual(providedBuffer, expectedBuffer);
 }
 
-async function createSession(userId: string, res: Response) {
+/**
+ * Create a database session and set its cookie.
+ */
+async function createSession(
+  userId: string,
+  res: Response,
+): Promise<void> {
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
+
+  const expiresAt = new Date(
+    Date.now() + SESSION_DURATION_MS,
+  );
 
   await prisma.session.create({
     data: {
@@ -106,11 +184,14 @@ async function createSession(userId: string, res: Response) {
   setSessionCookie(res, token);
 }
 
+/**
+ * Authentication middleware.
+ */
 export async function requireAuth(
   req: Request,
   res: Response,
   next: NextFunction,
-) {
+): Promise<void | Response> {
   try {
     const token = getCookie(req, COOKIE_NAME);
 
@@ -124,13 +205,17 @@ export async function requireAuth(
     }
 
     const session = await prisma.session.findUnique({
-      where: { tokenHash: tokenHash(token) },
+      where: {
+        tokenHash: tokenHash(token),
+      },
       select: {
         userId: true,
         expiresAt: true,
         revokedAt: true,
         user: {
-          select: { isActive: true },
+          select: {
+            isActive: true,
+          },
         },
       },
     });
@@ -152,12 +237,19 @@ export async function requireAuth(
     }
 
     res.locals.userId = session.userId;
+
     next();
   } catch (error) {
     next(error);
   }
 }
 
+/**
+ * Initial owner account setup.
+ *
+ * Requires the configured setup secret.
+ * Only succeeds when no user exists.
+ */
 authRouter.post('/setup', setupLimiter, async (req, res, next) => {
   try {
     const parsed = setupSchema.safeParse(req.body);
@@ -173,10 +265,11 @@ authRouter.post('/setup', setupLimiter, async (req, res, next) => {
 
     const expectedSecret = getRuntimeEnv('OWNER_SETUP_SECRET');
 
-    if (
-      !expectedSecret ||
-      !secretMatches(parsed.data.setupSecret, expectedSecret)
-    ) {
+    const setupSecretMatches = expectedSecret
+      ? secretMatches(parsed.data.setupSecret, expectedSecret)
+      : false;
+
+    if (!setupSecretMatches) {
       return res.status(403).json({
         error: {
           code: 'SETUP_NOT_AUTHORIZED',
@@ -196,12 +289,16 @@ authRouter.post('/setup', setupLimiter, async (req, res, next) => {
       });
     }
 
-    const passwordHash = await hashPassword(parsed.data.password);
+    const passwordHash = await hashPassword(
+      parsed.data.password,
+    );
+
     const email = parsed.data.email.toLowerCase();
 
+    /**
+     * Transaction protects against concurrent owner creation.
+     */
     const user = await prisma.$transaction(async (tx) => {
-      // Acquire a transaction-level lock to prevent concurrent owner creation.
-      // Cast the void return to text so Prisma can deserialize the result.
       await tx.$queryRaw`
         SELECT pg_advisory_xact_lock(73421, 1)::text AS lock_acquired
       `;
@@ -251,6 +348,9 @@ authRouter.post('/setup', setupLimiter, async (req, res, next) => {
   }
 });
 
+/**
+ * Login.
+ */
 authRouter.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const parsed = credentialsSchema.safeParse(req.body);
@@ -265,13 +365,18 @@ authRouter.post('/login', loginLimiter, async (req, res, next) => {
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: parsed.data.email.toLowerCase() },
+      where: {
+        email: parsed.data.email.toLowerCase(),
+      },
     });
 
     if (
       !user ||
       !user.isActive ||
-      !(await verifyPassword(parsed.data.password, user.passwordHash))
+      !(await verifyPassword(
+        parsed.data.password,
+        user.passwordHash,
+      ))
     ) {
       return res.status(401).json({
         error: {
@@ -295,10 +400,15 @@ authRouter.post('/login', loginLimiter, async (req, res, next) => {
   }
 });
 
+/**
+ * Get current authenticated user.
+ */
 authRouter.get('/me', requireAuth, async (_req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
-      where: { id: res.locals.userId },
+      where: {
+        id: res.locals.userId,
+      },
       select: {
         id: true,
         email: true,
@@ -308,6 +418,7 @@ authRouter.get('/me', requireAuth, async (_req, res, next) => {
 
     if (!user) {
       clearSessionCookie(res);
+
       return res.status(401).json({
         error: {
           code: 'USER_NOT_FOUND',
@@ -322,6 +433,9 @@ authRouter.get('/me', requireAuth, async (_req, res, next) => {
   }
 });
 
+/**
+ * Logout and revoke session.
+ */
 authRouter.post('/logout', async (req, res, next) => {
   try {
     const token = getCookie(req, COOKIE_NAME);
@@ -340,7 +454,9 @@ authRouter.post('/logout', async (req, res, next) => {
 
     clearSessionCookie(res);
 
-    return res.json({ message: 'Logged out successfully.' });
+    return res.json({
+      message: 'Logged out successfully.',
+    });
   } catch (error) {
     next(error);
   }
