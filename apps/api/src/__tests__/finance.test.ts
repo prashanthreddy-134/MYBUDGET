@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 
   categoryFindMany: vi.fn(),
   categoryCreate: vi.fn(),
+  categoryCreateMany: vi.fn(),
 
   prismaTransaction: vi.fn(),
 }));
@@ -38,6 +39,7 @@ vi.mock('../lib/prisma.js', () => ({
     category: {
       findMany: mocks.categoryFindMany,
       create: mocks.categoryCreate,
+      createMany: mocks.categoryCreateMany,
     },
     $transaction: mocks.prismaTransaction,
   },
@@ -93,6 +95,7 @@ describe('Finance API routes', () => {
     mocks.transactionFindMany.mockResolvedValue([]);
 
     mocks.categoryFindMany.mockResolvedValue([]);
+    mocks.categoryCreateMany.mockResolvedValue({ count: 19 });
     mocks.categoryCreate.mockResolvedValue({
       id: '44444444-4444-4444-8444-444444444444',
       userId: USER_ID,

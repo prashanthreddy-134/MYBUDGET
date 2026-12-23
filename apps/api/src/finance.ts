@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AccountType, CategoryKind } from '@prisma/client';
 import { prisma } from './lib/prisma.js';
 import { requireAuth } from './auth.js';
+import { ensureDefaultCategories } from './default-categories.js';
 
 export const financeRouter = Router();
 
@@ -471,6 +472,8 @@ financeRouter.get('/categories', async (req, res, next) => {
         },
       });
     }
+
+    await ensureDefaultCategories(res.locals.userId);
 
     const categories = await prisma.category.findMany({
       where: {
