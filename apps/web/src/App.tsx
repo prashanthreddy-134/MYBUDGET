@@ -5,7 +5,7 @@ import {
   Wallet, Pencil, Trash2, X, CircleHelp, Receipt, Menu,
 } from 'lucide-react';
 
-const API = import.meta.env.VITE_API_URL || 'https://mybudget-api.prashanthportfolio.workers.dev';
+const API = (import.meta.env.VITE_API_URL || 'https://mybudget-api.prashanthportfolio.workers.dev') + '/api';
 
 type Account = {
   id: string; name: string; type: string; currency: string;
