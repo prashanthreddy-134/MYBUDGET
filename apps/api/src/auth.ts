@@ -127,21 +127,20 @@ function secureCookie(): boolean {
 function setSessionCookie(res: Response, token: string): void {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: secureCookie(),
-    sameSite: 'lax',
+    secure: true,
+    sameSite: 'none',
     path: '/',
     maxAge: SESSION_DURATION_MS,
   });
 }
-
 /**
  * Clear authentication session cookie.
  */
 function clearSessionCookie(res: Response): void {
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
-    secure: secureCookie(),
-    sameSite: 'lax',
+    secure: true,
+    sameSite: 'none',
     path: '/',
   });
 }
